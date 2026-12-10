@@ -203,7 +203,7 @@ tr.anul td:last-child{text-decoration:none}
 .btn{border:0;border-radius:14px;padding:12px 18px;min-height:48px;background:var(--card);box-shadow:inset 0 0 0 2px var(--line);font-weight:700}
 .btn.pri{background:var(--head);color:#fff;box-shadow:none}
 .note{color:var(--mute);font-size:14px;margin:8px 2px 0}
-#msg{font-weight:700;margin-top:8px;min-height:22px}
+#msg{position:fixed;top:14px;left:50%;transform:translateX(-50%);z-index:8;display:none;font-weight:700;background:var(--card);padding:12px 18px;border-radius:14px;box-shadow:0 6px 24px rgba(0,0,0,.22);max-width:min(560px,92vw);text-align:center}
 #csvBox{width:100%;min-height:120px;font:13px/1.4 ui-monospace,Menlo,monospace;border-radius:12px;border:2px solid var(--line);background:var(--card);color:var(--ink);padding:10px;display:none;margin-top:10px;-webkit-user-select:text;user-select:text}
 </style>
 <h2>Respaldo y exportar</h2>
@@ -278,7 +278,7 @@ const fecha=d=>`${d.getFullYear()}-${p2(d.getMonth()+1)}-${p2(d.getDate())}`;
 const hora=d=>`${p2(d.getHours())}:${p2(d.getMinutes())}:${p2(d.getSeconds())}`;
 const MESES=["enero","febrero","marzo","abril","mayo","junio","julio","agosto","septiembre","octubre","noviembre","diciembre"];
 function save(){const ok=ls.set(K.log,log)&&ls.set(K.cat,cat);if(!ok)flash("No se pudo guardar en este navegador. Exporta el CSV ahora.",true)}
-function flash(t,bad){const m=$("msg");m.textContent=t;m.style.color=bad?"var(--m)":"var(--juan)";clearTimeout(m._t);m._t=setTimeout(()=>m.textContent="",6000)}
+function flash(t,bad){const m=$("msg");m.textContent=t;m.style.color=bad?"var(--m)":"var(--juan)";m.style.display="block";clearTimeout(m._t);m._t=setTimeout(()=>{m.textContent="";m.style.display="none"},6000)}
 
 function renderScore(){
   const now=new Date(),ym=fecha(now).slice(0,7);
@@ -321,7 +321,7 @@ function renderNeg(){
   $("neg").innerHTML=ps.map(e=>{const rev=e.persona==="Sabrina"?"Juan":"Sabrina",pp=Number(e.puntos_propuestos)||0;
     return `<div class="nc"><div class="top"><div><div class="act">${esc(e.tarea.replace(/^Libre: /,""))}</div><div class="who">${esc(lbl(e.persona))} · ${esc(AREA_LBL[e.area]||e.area)} · ${esc(e.fecha)}</div></div><div class="prop">propone ${pp} pt${pp>1?"s":""}</div></div>
     <div class="nb" data-id="${esc(e.id)}" data-rev="${rev}"><button class="yes" data-d="ok" data-p="${pp}">Aceptar ${pp}</button><span class="hint">u otros puntos:</span>${[1,2,3,4,5].filter(n=>n!==pp).map(n=>`<button class="n" data-d="ok" data-p="${n}">${n}</button>`).join("")}<button class="no" data-d="no">Rechazar</button></div>
-    <p class="hint">Decide ${esc(lbl(rev))} con su PIN${hasPin(rev)?"":" (todavia no ha creado su PIN: boton PINs, abajo)"}.</p></div>`}).join("");
+    <p class="hint">Decide ${esc(lbl(rev))} con su PIN.${hasPin(rev)?"":` Todavia no tiene PIN. <button class="mini" data-mkpin="${rev}" style="color:var(--head)">Crear PIN de ${esc(lbl(rev))}</button>`}</p></div>`}).join("");
 }
 function decide(id,ok,pts,who){
   const e=log.find(x=>x.id===id);if(!e||e.estado!=="Pendiente"||who===e.persona)return;
@@ -381,7 +381,16 @@ const KP="tareas_pin_v1";
 let pins=ls.get(KP,{});
 const lbl2=p=>p==="Sabrina"?"Sabri":"Juan";
 const hasPin=p=>!!(pins[p]&&pins[p].h);
-async function sha(t){const b=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(t));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join("")}
+function sha256js(str){const K=[1116352408,1899447441,3049323471,3921009573,961987163,1508970993,2453635748,2870763221,3624381080,310598401,607225278,1426881987,1925078388,2162078206,2614888103,3248222580,3835390401,4022224774,264347078,604807628,770255983,1249150122,1555081692,1996064986,2554220882,2821834349,2952996808,3210313671,3336571891,3584528711,113926993,338241895,666307205,773529912,1294757372,1396182291,1695183700,1986661051,2177026350,2456956037,2730485921,2820302411,3259730800,3345764771,3516065817,3600352804,4094571909,275423344,430227734,506948616,659060556,883997877,958139571,1322822218,1537002063,1747873779,1955562222,2024104815,2227730452,2361852424,2428436474,2756734187,3204031479,3329325298];
+  const m=[...new TextEncoder().encode(str)],l=m.length*8;m.push(128);while(m.length%64!==56)m.push(0);for(let i=7;i>=0;i--)m.push(Math.floor(l/2**(8*i))&255);
+  let H=[1779033703,3144134277,1013904242,2773480762,1359893119,2600822924,528734635,1541459225];const r=(x,n)=>(x>>>n)|(x<<(32-n));
+  for(let o=0;o<m.length;o+=64){const w=[];for(let i=0;i<16;i++)w[i]=(m[o+4*i]<<24)|(m[o+4*i+1]<<16)|(m[o+4*i+2]<<8)|m[o+4*i+3];
+    for(let i=16;i<64;i++){const s0=r(w[i-15],7)^r(w[i-15],18)^(w[i-15]>>>3),s1=r(w[i-2],17)^r(w[i-2],19)^(w[i-2]>>>10);w[i]=(w[i-16]+s0+w[i-7]+s1)|0}
+    let [a,b,c,d,e,f,g,h]=H;
+    for(let i=0;i<64;i++){const t1=(h+(r(e,6)^r(e,11)^r(e,25))+((e&f)^(~e&g))+K[i]+w[i])|0,t2=((r(a,2)^r(a,13)^r(a,22))+((a&b)^(a&c)^(b&c)))|0;h=g;g=f;f=e;e=(d+t1)|0;d=c;c=b;b=a;a=(t1+t2)|0}
+    H=H.map((v,i)=>(v+[a,b,c,d,e,f,g,h][i])|0)}
+  return H.map(v=>(v>>>0).toString(16).padStart(8,"0")).join("")}
+async function sha(t){try{if(window.crypto&&crypto.subtle){const b=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(t));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join("")}}catch(e){}return sha256js(t)}
 function logEvent(p,txt){const d=new Date();log.push({id:`${d.getTime()}-${Math.random().toString(36).slice(2,6)}`,fecha:fecha(d),hora:hora(d),persona:p,area:"General",tarea_id:"EVENTO",tarea:txt,frecuencia:"",puntos:0,estado:"Evento",anulado_en:"",puntos_propuestos:"",revisado_por:"",revisado_en:""});save()}
 let pinCtx=null;
 function pinRender(){const n=pinCtx?pinCtx.buf.length:0;$("pinDots").innerHTML=[0,1,2,3].map(i=>`<i class="${i<n?"f":""}"></i>`).join("")}
@@ -457,8 +466,9 @@ $("log").addEventListener("click",ev=>{const b=ev.target.closest("[data-x]");if(
   if(!hasPin(e.persona)){flash(`${lbl2(e.persona)} tiene que crear su PIN primero para poder anular desde la bitacora (boton PINs).`,true);return}
   askPin(e.persona,`Anular "${e.tarea}"`,()=>anular(e.id));});
 
-$("neg").addEventListener("click",ev=>{const b=ev.target.closest("[data-d]");if(!b)return;const g=b.closest(".nb"),rev=g.dataset.rev,id=g.dataset.id;
-  if(!hasPin(rev)){flash(`${lbl2(rev)} tiene que crear su PIN primero (boton PINs, abajo).`,true);return}
+$("neg").addEventListener("click",ev=>{const mk=ev.target.closest("[data-mkpin]");if(mk){newPin(mk.dataset.mkpin,"creado");return}
+  const b=ev.target.closest("[data-d]");if(!b)return;const g=b.closest(".nb"),rev=g.dataset.rev,id=g.dataset.id;
+  if(!hasPin(rev)){flash(`${lbl2(rev)} tiene que crear su PIN primero: toca "Crear PIN de ${lbl2(rev)}" debajo de la tarea.`,true);return}
   const ok=b.dataset.d!=="no",pts=Number(b.dataset.p)||0;
   askPin(rev,ok?`Aceptar por ${pts} pts`:"Rechazar la tarea",()=>decide(id,ok,pts,rev));
 });
