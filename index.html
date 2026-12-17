@@ -68,7 +68,16 @@ header h1 span:nth-child(1){color:#c97a9a}header h1 span:nth-child(2){color:#d9a
 .Diaria{background:var(--d)}.Libre{background:var(--head)}.tx-Libre{color:var(--head)}.Semanal{background:var(--w)}.Bisemanal{background:var(--b)}.Mensual{background:var(--m)}
 .tx-Diaria{color:var(--d)}.tx-Semanal{color:var(--w)}.tx-Bisemanal{color:var(--b)}.tx-Mensual{color:var(--m)}
 .flag{font-size:12px;font-weight:700;color:var(--b)}
+.srch{position:relative;margin:16px 0 0;max-width:520px}
+.srch input{width:100%;border:2px solid var(--line);border-radius:999px;background:var(--card);padding:10px 52px 10px 20px;min-height:52px;font-size:18px;-webkit-user-select:text;user-select:text}
+.srch input::-webkit-search-cancel-button{display:none}
+.srch button{position:absolute;right:6px;top:50%;transform:translateY(-50%);border:0;border-radius:50%;width:42px;height:42px;background:color-mix(in srgb,var(--line) 70%,var(--card));font-size:20px;font-weight:700;display:none}
+.srch.on button{display:block}
+.t .ta{font-size:12px;font-weight:700;color:var(--head);text-transform:uppercase;letter-spacing:.5px}
+.nores{grid-column:1/-1;color:var(--mute);padding:10px 2px}
+td.who-Sabrina{color:var(--sabri);font-weight:700}td.who-Juan{color:var(--juan);font-weight:700}
 </style>
+<div class="srch" id="srch"><input type="search" id="q" placeholder="Buscar tarea..." aria-label="Buscar tarea" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="search"><button id="qX" aria-label="Borrar busqueda">×</button></div>
 <div class="tabs" id="tabs"></div>
 <div class="legend" id="legend"></div>
 <div class="grid" id="grid"></div>
@@ -270,8 +279,9 @@ let cat=ls.get(K.cat,null)||DEFAULT.map(t=>({...t}));
 for(const t of DEFAULT)if(!cat.some(c=>c.id===t.id))cat.push({...t});
 {const m=cat.find(c=>c.id==="COC-17");if(m&&m.freq==="Diaria"&&!ls.get("tareas_fix_coc17",false)){m.freq="Semanal";ls.set("tareas_fix_coc17",true)}}
 let log=ls.get(K.log,[]);
-let person=null,area="Cocina",pending=null,lastId=null,toastT=null,personT=null;
+let query="",person=null,area="Cocina",pending=null,lastId=null,toastT=null,personT=null;
 const $=id=>document.getElementById(id);
+const norm=s=>String(s).normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim();
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const p2=n=>String(n).padStart(2,"0");
 const fecha=d=>`${d.getFullYear()}-${p2(d.getMonth()+1)}-${p2(d.getDate())}`;
@@ -294,18 +304,24 @@ function renderScore(){
   $("lead").innerHTML=person?`Registrando como <b>${esc(person==="Sabrina"?"Sabri":"Juan")}</b>. Toca la tarea que hiciste.`:"1. Toca tu nombre. 2. Escoge el area. 3. Toca la tarea que hiciste.";
 }
 function renderTabs(){
-  $("tabs").innerHTML=AREAS.map(a=>`<button class="tab" data-a="${a}" aria-pressed="${a===area}">${AREA_LBL[a]}</button>`).join("");
+  $("tabs").innerHTML=AREAS.map(a=>`<button class="tab" data-a="${a}" aria-pressed="${!query&&a===area}">${AREA_LBL[a]}</button>`).join("");
   $("legend").innerHTML=FREQS.map(f=>`<span><i class="${f}"></i>${f} ${PTS[f]} pt${PTS[f]>1?"s":""}</span>`).join("");
 }
 function renderGrid(){
-  const ts=cat.filter(t=>t.area===area&&t.on).sort((a,b)=>FREQS.indexOf(a.freq)-FREQS.indexOf(b.freq));
-  $("grid").innerHTML=ts.map(t=>`<button class="t${person?"":" off"}${pending&&pending.id===t.id?" wait":""}" data-id="${esc(t.id)}"><span class="tn">${esc(t.name)}</span><span class="tm"><i class="${t.freq}"></i>${t.freq} · ${PTS[t.freq]} pt${PTS[t.freq]>1?"s":""}</span>${t.chk?'<span class="flag">Frecuencia por confirmar</span>':""}</button>`).join("")+`<button class="t libre${person?"":" off"}" data-libre="1"><span class="tn">+ Tarea libre</span><span class="tm">Algo que no esta en la lista</span></button>`;
+  const nq=norm(query);
+  $("srch").classList.toggle("on",!!query);
+  const ts=cat.filter(t=>t.on&&(nq?norm(t.name).includes(nq):t.area===area)).sort((a,b)=>nq?AREAS.indexOf(a.area)-AREAS.indexOf(b.area)||FREQS.indexOf(a.freq)-FREQS.indexOf(b.freq):FREQS.indexOf(a.freq)-FREQS.indexOf(b.freq));
+  if(nq){$("grid").innerHTML=ts.length?ts.map(cardHTML).join(""):`<p class="nores">No hay tareas que digan "${esc(query.trim())}". Si no esta en la lista, borra la busqueda y usa + Tarea libre.</p>`;return}
+  $("grid").innerHTML=ts.map(cardHTML).join("")+`<button class="t libre${person?"":" off"}" data-libre="1"><span class="tn">+ Tarea libre</span><span class="tm">Algo que no esta en la lista</span></button>`;
+}
+function cardHTML(t){
+  return `<button class="t${person?"":" off"}${pending&&pending.id===t.id?" wait":""}" data-id="${esc(t.id)}">${query?`<span class="ta">${esc(AREA_LBL[t.area]||t.area)}</span>`:""}<span class="tn">${esc(t.name)}</span><span class="tm"><i class="${t.freq}"></i>${t.freq} · ${PTS[t.freq]} pt${PTS[t.freq]>1?"s":""}</span>${t.chk?'<span class="flag">Frecuencia por confirmar</span>':""}</button>`;
 }
 function renderLog(){
   const rows=log.slice(-40).reverse();
   $("logEmpty").style.display=rows.length?"none":"block";
   const fin=e=>e.estado==="Anulado"||e.estado==="Rechazado"||e.estado==="Evento";
-  $("log").innerHTML=rows.map(e=>`<tr class="${fin(e)?"anul":""}"><td>${esc(e.fecha)}</td><td>${esc(e.hora.slice(0,5))}</td><td>${esc(e.persona)}</td><td>${esc(AREA_LBL[e.area]||e.area)}</td><td>${esc(e.tarea)}</td><td class="tx-${esc(e.frecuencia)}">${esc(e.frecuencia)}</td><td class="num">${e.estado==="Pendiente"?esc(e.puntos_propuestos)+"?":e.puntos}</td><td>${fin(e)?esc(e.estado):`${e.estado==="Pendiente"?"Pendiente ":""}<button class="mini" data-x="${esc(e.id)}">Anular</button>`}</td></tr>`).join("");
+  $("log").innerHTML=rows.map(e=>`<tr class="${fin(e)?"anul":""}"><td>${esc(e.fecha)}</td><td>${esc(e.hora.slice(0,5))}</td><td class="who-${esc(e.persona)}">${esc(e.persona)}</td><td>${esc(AREA_LBL[e.area]||e.area)}</td><td>${esc(e.tarea)}</td><td class="tx-${esc(e.frecuencia)}">${esc(e.frecuencia)}</td><td class="num">${e.estado==="Pendiente"?esc(e.puntos_propuestos)+"?":e.puntos}</td><td>${fin(e)?esc(e.estado):`${e.estado==="Pendiente"?"Pendiente ":""}<button class="mini" data-x="${esc(e.id)}">Anular</button>`}</td></tr>`).join("");
   const le=ls.get(K.exp,null);
   $("lastExp").textContent=`${log.length} registros guardados en este iPad. `+(le?`Ultimo respaldo: ${le}.`:"Aun no se ha hecho respaldo.")+" Haz un respaldo semanal: si se borran los datos de Safari, los registros se pierden.";
 }
@@ -438,7 +454,7 @@ function setPerson(p){person=p;clearTimeout(personT);personT=setTimeout(()=>{per
 function logTask(t){
   const d=new Date(),id=`${d.getTime()}-${Math.random().toString(36).slice(2,6)}`;
   const e={id,fecha:fecha(d),hora:hora(d),persona:person,area:t.area,tarea_id:t.id,tarea:t.name,frecuencia:t.freq,puntos:PTS[t.freq],estado:"Valido",anulado_en:"",puntos_propuestos:"",revisado_por:"",revisado_en:""};
-  log.push(e);save();lastId=id;pending=null;
+  log.push(e);save();lastId=id;pending=null;query="";$("q").value="";
   const who=person==="Sabrina"?"Sabri":"Juan";person=null;clearTimeout(personT);
   showToast(`${who}: ${t.name} (+${e.puntos})`);all();
 }
@@ -450,7 +466,10 @@ function showToast(t){$("toastTx").textContent=t;$("toast").classList.add("on");
 function hideToast(){$("toast").classList.remove("on")}
 
 document.querySelector(".score").addEventListener("click",ev=>{const b=ev.target.closest(".p");if(b)setPerson(person===b.dataset.p?null:b.dataset.p)});
-$("tabs").addEventListener("click",ev=>{const b=ev.target.closest(".tab");if(!b)return;area=b.dataset.a;pending=null;renderTabs();renderGrid()});
+$("tabs").addEventListener("click",ev=>{const b=ev.target.closest(".tab");if(!b)return;area=b.dataset.a;pending=null;query="";$("q").value="";renderTabs();renderGrid()});
+$("q").addEventListener("input",()=>{query=$("q").value;pending=null;renderTabs();renderGrid()});
+$("q").addEventListener("keydown",ev=>{if(ev.key==="Enter")$("q").blur()});
+$("qX").addEventListener("click",()=>{query="";$("q").value="";pending=null;renderTabs();renderGrid();$("q").focus()});
 $("grid").addEventListener("click",ev=>{
   const b=ev.target.closest(".t");if(!b)return;
   if(!person){flash("Primero toca tu nombre arriba.",true);return}
