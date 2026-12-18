@@ -121,7 +121,20 @@ td.who-Sabrina{color:var(--sabri);font-weight:700}td.who-Juan{color:var(--juan);
     <p class="hint" id="dlgOther"></p></div>
   <div class="acts"><button class="btn" id="dlgNo">Cancelar</button><button class="btn pri" id="dlgOk">Enviar a negociacion</button></div>
 </div></div>
+<div class="dlg" id="detDlg" role="dialog" aria-modal="true" aria-labelledby="detT"><div class="box">
+  <h3 id="detT">Recoger cosas ajenas</h3>
+  <p class="hint" id="detWho"></p>
+  <div class="step"><b>1. Que cosa recogiste?</b>
+    <p class="hint">Escribe o usa el <span class="mic">microfono</span> del teclado, por ejemplo: <q>Medias</q> o <q>Taza de cafe</q>.</p>
+    <input id="detQue" maxlength="60" placeholder="Que cosa?" autocomplete="off"></div>
+  <div class="step"><b>2. Donde estaba?</b>
+    <p class="hint">Por ejemplo: <q>Piso del cuarto</q> o <q>Mueble de la sala</q>.</p>
+    <input id="detDonde" maxlength="60" placeholder="Donde estaba?" autocomplete="off"></div>
+  <p class="hint">Las dos son obligatorias y quedan anotadas en la bitacora.</p>
+  <div class="acts"><button class="btn" id="detNo">Cancelar</button><button class="btn pri" id="detOk">Registrar</button></div>
+</div></div>
 <style>
+.det{display:block;font-size:13px;color:var(--mute);margin-top:2px}
 .pin .dots{display:flex;gap:14px;justify-content:center;margin:4px 0}
 .pin .dots i{width:18px;height:18px;border-radius:50%;border:2px solid var(--ink)}
 .pin .dots i.f{background:var(--ink)}
@@ -322,7 +335,7 @@ function renderLog(){
   const rows=log.slice(-40).reverse();
   $("logEmpty").style.display=rows.length?"none":"block";
   const fin=e=>e.estado==="Anulado"||e.estado==="Rechazado"||e.estado==="Evento";
-  $("log").innerHTML=rows.map(e=>`<tr class="${fin(e)?"anul":""}"><td>${esc(e.fecha)}</td><td>${esc(e.hora.slice(0,5))}</td><td class="who-${esc(e.persona)}">${esc(e.persona)}</td><td>${esc(AREA_LBL[e.area]||e.area)}</td><td>${esc(e.tarea)}</td><td class="tx-${esc(e.frecuencia)}">${esc(e.frecuencia)}</td><td class="num">${e.estado==="Pendiente"?esc(e.puntos_propuestos)+"?":e.puntos}</td><td>${fin(e)?esc(e.estado):`${e.estado==="Pendiente"?"Pendiente ":""}<button class="mini" data-x="${esc(e.id)}">Anular</button>`}</td></tr>`).join("");
+  $("log").innerHTML=rows.map(e=>`<tr class="${fin(e)?"anul":""}"><td>${esc(e.fecha)}</td><td>${esc(e.hora.slice(0,5))}</td><td class="who-${esc(e.persona)}">${esc(e.persona)}</td><td>${esc(AREA_LBL[e.area]||e.area)}</td><td>${esc(e.tarea)}${e.detalle_que||e.detalle_donde?`<small class="det">${esc(e.detalle_que)} · en ${esc(e.detalle_donde)}</small>`:""}</td><td class="tx-${esc(e.frecuencia)}">${esc(e.frecuencia)}</td><td class="num">${e.estado==="Pendiente"?esc(e.puntos_propuestos)+"?":e.puntos}</td><td>${fin(e)?esc(e.estado):`${e.estado==="Pendiente"?"Pendiente ":""}<button class="mini" data-x="${esc(e.id)}">Anular</button>`}</td></tr>`).join("");
   const le=ls.get(K.exp,null);
   $("lastExp").textContent=`${log.length} registros guardados en este iPad. `+(le?`Ultimo respaldo: ${le}.`:"Aun no se ha hecho respaldo.")+" Haz un respaldo semanal: si se borran los datos de Safari, los registros se pierden.";
 }
@@ -452,9 +465,9 @@ $("bPin").addEventListener("click",()=>{const c=$("pins"),o=c.style.display==="b
 function all(){renderScore();renderTabs();renderGrid();renderBoard();renderNeg();renderLog()}
 
 function setPerson(p){person=p;clearTimeout(personT);personT=setTimeout(()=>{person=null;pending=null;renderScore();renderGrid();renderNeg()},60000);renderScore();renderGrid();renderNeg()}
-function logTask(t){
+function logTask(t,det){
   const d=new Date(),id=`${d.getTime()}-${Math.random().toString(36).slice(2,6)}`;
-  const e={id,fecha:fecha(d),hora:hora(d),persona:person,area:t.area,tarea_id:t.id,tarea:t.name,frecuencia:t.freq,puntos:PTS[t.freq],estado:"Valido",anulado_en:"",puntos_propuestos:"",revisado_por:"",revisado_en:""};
+  const e={id,fecha:fecha(d),hora:hora(d),persona:person,area:t.area,tarea_id:t.id,tarea:t.name,frecuencia:t.freq,puntos:PTS[t.freq],estado:"Valido",anulado_en:"",puntos_propuestos:"",revisado_por:"",revisado_en:"",detalle_que:det?det.que:"",detalle_donde:det?det.donde:""};
   log.push(e);save();lastId=id;pending=null;query="";$("q").value="";
   const who=person==="Sabrina"?"Sabri":"Juan";person=null;clearTimeout(personT);
   showToast(`${who}: ${t.name} (+${e.puntos})`);all();
@@ -478,6 +491,7 @@ $("grid").addEventListener("click",ev=>{
   const t=cat.find(x=>x.id===b.dataset.id);if(!t)return;
   const recent=log.find(e=>e.estado==="Valido"&&e.tarea_id===t.id&&e.persona===person&&Date.now()-Number(e.id.split("-")[0])<10*60000);
   if(recent&&!(pending&&pending.id===t.id)){pending=t;renderGrid();flash(`Ya registraste "${t.name}" hace menos de 10 minutos. Toca otra vez para confirmar.`,true);return}
+  if(NEED_DET.has(t.id)){openDet(t);return}
   logTask(t);
 });
 $("toastUndo").addEventListener("click",()=>lastId&&anular(lastId));
@@ -493,7 +507,7 @@ $("neg").addEventListener("click",ev=>{const mk=ev.target.closest("[data-mkpin]"
   askPin(rev,ok?`Aceptar por ${pts} pts`:"Rechazar la tarea",()=>decide(id,ok,pts,rev));
 });
 const BASE=["id","fecha","hora","persona","area","tarea_id","tarea","frecuencia","puntos","estado","anulado_en"];
-const COLS=[...BASE,"puntos_propuestos","revisado_por","revisado_en"];
+const COLS=[...BASE,"puntos_propuestos","revisado_por","revisado_en","detalle_que","detalle_donde"];
 const q=v=>{v=String(v??"");return /[",\n]/.test(v)?`"${v.replace(/"/g,'""')}"`:v};
 const toCSV=()=>[COLS.join(","),...log.map(e=>COLS.map(c=>q(c==="area"?(AREA_LBL[e.area]||e.area):e[c])).join(","))].join("\r\n");
 function markExp(){const d=new Date();ls.set(K.exp,`${fecha(d)} ${hora(d).slice(0,5)}`);renderLog()}
@@ -560,6 +574,24 @@ $("dlgOk").addEventListener("click",()=>{
   save();lastId=id;$("dlg").classList.remove("on");
   const who=person==="Sabrina"?"Sabri":"Juan";person=null;clearTimeout(personT);
   showToast(`${who}: ${name} (propone ${pp}, pendiente)`);all();
+});
+
+// Tareas que exigen detalle escrito (que cosa y donde estaba) antes de registrarse
+const NEED_DET=new Set(["GEN-02"]);let detTask=null;
+function openDet(t){
+  clearTimeout(personT);detTask=t;
+  const me=person==="Sabrina"?"Sabri":"Juan";
+  $("detT").textContent=t.name;$("detWho").textContent=`${me} recoge algo del otro`;
+  $("detQue").value="";$("detDonde").value="";$("detDlg").classList.add("on");
+}
+function closeDet(){$("detDlg").classList.remove("on");detTask=null;if(person)setPerson(person)}
+$("detNo").addEventListener("click",closeDet);
+$("detOk").addEventListener("click",()=>{
+  const que=$("detQue").value.trim(),donde=$("detDonde").value.trim();
+  if(!que){$("detQue").focus();flash("Escribe que cosa recogiste.",true);return}
+  if(!donde){$("detDonde").focus();flash("Escribe donde estaba.",true);return}
+  const t=detTask;$("detDlg").classList.remove("on");detTask=null;if(!t||!person)return;
+  logTask(t,{que,donde});
 });
 
 all();
